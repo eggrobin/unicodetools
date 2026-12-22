@@ -928,7 +928,9 @@ public class Indexer {
                                 }
                             }
                             currentSubEntry.characters =
-                                    subrange.stream().map(this::getGlyph).collect(Collectors.joining());
+                                    subrange.stream()
+                                            .map(this::getGlyph)
+                                            .collect(Collectors.joining());
                             currentSubEntry.rsEntry = true;
                             maxRSEntryCharacters = Math.max(maxRSEntryCharacters, subrange.size());
                         }
@@ -1063,10 +1065,16 @@ public class Indexer {
             // compress better; this saves about 55 kiB.
             // The dotted circle prevents the mark from combining with the dash in a range, as that
             // keep it visible even once it is made transparent when the glyph SVG comes in.
-            return "<span class='awaiting-glyph u" + Utility.hex(cp) + "'><span class=literal>" +
-            (General_Category_Values.forName(GENERAL_CATEGORY.getValue(cp)).getShortName()
-                                        .startsWith("M") ? "◌" : "") +
-            toHTML.transform(cp) + "</span></span>";
+            return "<span class='awaiting-glyph u"
+                    + Utility.hex(cp)
+                    + "'><span class=literal>"
+                    + (General_Category_Values.forName(GENERAL_CATEGORY.getValue(cp))
+                                    .getShortName()
+                                    .startsWith("M")
+                            ? "◌"
+                            : "")
+                    + toHTML.transform(cp)
+                    + "</span></span>";
         }
     }
 
