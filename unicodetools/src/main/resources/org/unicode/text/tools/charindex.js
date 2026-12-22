@@ -25,6 +25,9 @@ let radicalStrokeRanges = new Map();
 /**@type {Map<[number, number], number>}*/
 let characterNameRanges = new Map();
 
+/**@type {Map<string, string>} */
+let glyphSVGs = new Map();
+
 let maxResults = 100;
 
 for (let [property, propertyIndex] of indexEntries) {
@@ -80,6 +83,41 @@ async function updateResults(event) {
     document.getElementById("info").innerHTML = rangeCount + " results";
   }
   document.getElementById("results").innerHTML = entries.join("");
+  /** @type {Set<string>} */
+  let glyphsToFetch = new Set();
+  for (let element of document.getElementsByClassName("awaiting-glyph")) {
+    for (let c of element.classList) {
+      if (c.startsWith("u")) {
+        let hex = c.substring(1).toLowerCase();
+        if (glyphSVGs.has(hex)) {
+          element.classList.remove("awaiting-glyph");
+          element.classList.add("glyph");
+          element.innerHTML = glyphSVGs.get(hex) + element.innerHTML
+        } else {
+          glyphsToFetch.add(hex);
+        }
+        break;
+      }
+    }
+  }
+  if (glyphsToFetch.size > 0) {
+    let query = [...glyphsToFetch].map(x => `hex=${x}`).join("&");
+    fetch(
+        `https://worker-representative-glyphs.unicode.workers.dev/?${query}`)
+        .then(response => response.json().then(json => {
+          for (let glyph of json.glyphs) {
+            let svg = `<svg viewBox="0 -22528 ${glyph.width} 22528">${
+                glyph.innerHTML}</svg>`;
+            glyphSVGs.set(glyph.hex, svg);
+            for (let element of document.getElementsByClassName(
+                    "awaiting-glyph u" + glyph.hex.toUpperCase())) {
+              element.classList.remove("awaiting-glyph");
+              element.classList.add("glyph");
+              element.innerHTML = svg + element.innerHTML;
+            }
+        }
+    }));
+  }
 }
 
 async function search(/**@type {string}*/ query) {

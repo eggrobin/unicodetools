@@ -798,7 +798,7 @@ public class Indexer {
                 }
                 result.append("'>");
                 if (characters != null) {
-                    result.append(toHTML.transform(characters));
+                    result.append(characters);
                 }
                 result.append("</td>");
                 return result.toString();
@@ -870,11 +870,7 @@ public class Indexer {
                     currentSubEntry.chartLink =
                             getChartLink(new UnicodeSet(range.codepoint, range.codepoint));
                     currentSubEntry.ranges = Utility.hex(range.codepoint);
-                    if (!General_Category_Values.forName(GENERAL_CATEGORY.getValue(range.codepoint))
-                            .getShortName()
-                            .startsWith("C")) {
-                        currentSubEntry.characters = Character.toString(range.codepoint);
-                    }
+                    currentSubEntry.characters = getGlyph(Character.toString(range.codepoint));
                     if (range.codepoint == BOOP || range.codepoint == DOOD) {
                         currentSubEntry.chartLink = "https://www.unicode.org/charts/PDF/UBOOP.pdf";
                         currentSubEntry.ranges = range.codepoint == BOOP ? "BOOP" : "DOOD";
@@ -932,7 +928,7 @@ public class Indexer {
                                 }
                             }
                             currentSubEntry.characters =
-                                    subrange.stream().collect(Collectors.joining());
+                                    subrange.stream().map(VersionedIndexer::getGlyph).collect(Collectors.joining());
                             currentSubEntry.rsEntry = true;
                             maxRSEntryCharacters = Math.max(maxRSEntryCharacters, subrange.size());
                         }
@@ -943,9 +939,9 @@ public class Indexer {
                                         .startsWith("C")
                                 && GENERAL_CATEGORY.getSet(firstGC).containsAll(subrange)) {
                             currentSubEntry.characters =
-                                    Character.toString(subrange.getRangeStart(0))
+                                    getGlyph(Character.toString(subrange.getRangeStart(0)))
                                             + "–"
-                                            + Character.toString(subrange.getRangeEnd(0));
+                                            + getGlyph(Character.toString(subrange.getRangeEnd(0)));
                         }
                         if (previousSubEntryWithLocation != null
                                 && Objects.equals(
@@ -1059,6 +1055,14 @@ public class Indexer {
                             + Utility.hex(chartStart)
                             + ".pdf";
             }
+        }
+
+        private static String getGlyph(String cp) {
+            // The representative glyphs API wants lowercase code points, but using uppercase here
+            // means we repeat the code points displayed in the preceding column, so that things
+            // compress better; this saves about 55 kiB.
+            return "<span class='awaiting-glyph u" + Utility.hex(cp) + "'><span class=literal>" +
+            toHTML.transform(cp) + "</span></span>";
         }
     }
 
