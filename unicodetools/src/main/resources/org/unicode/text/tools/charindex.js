@@ -85,7 +85,8 @@ async function updateResults(event) {
   document.getElementById("results").innerHTML = entries.join("");
   /** @type {Set<string>} */
   let glyphsToFetch = new Set();
-  for (let element of document.getElementsByClassName("awaiting-glyph")) {
+  let awaiting = [...document.getElementsByClassName("awaiting-glyph")];
+  for (let element of awaiting) {
     for (let c of element.classList) {
       if (c.startsWith("u")) {
         let hex = c.substring(1).toLowerCase();
@@ -101,22 +102,33 @@ async function updateResults(event) {
     }
   }
   if (glyphsToFetch.size > 0) {
-    let query = [...glyphsToFetch].map(x => `hex=${x}`).join("&");
-    fetch(
-        `https://worker-representative-glyphs.unicode.workers.dev/?${query}`)
-        .then(response => response.json().then(json => {
-          for (let glyph of json.glyphs) {
-            let svg = `<svg viewBox="0 -22528 ${glyph.width} 22528">${
-                glyph.innerHTML}</svg>`;
-            glyphSVGs.set(glyph.hex, svg);
-            for (let element of document.getElementsByClassName(
-                    "awaiting-glyph u" + glyph.hex.toUpperCase())) {
-              element.classList.remove("awaiting-glyph");
-              element.classList.add("glyph");
-              element.innerHTML = svg + element.innerHTML;
+    let params = [...glyphsToFetch].map(x => `hex=${x}`)
+    let batchSize = 64;
+    for (let i = 0; i < params.length; i += batchSize) {
+      fetch(
+          `https://worker-representative-glyphs.unicode.workers.dev/?${
+            params.slice(i,
+                         i + batchSize < params.length ? i + batchSize
+                                                         : undefined)
+                  .join("&")}`)
+      .then(response => {
+        if (response.ok) {
+          response.json().then(json => {
+            for (let glyph of json.glyphs) {
+              let svg = `<svg viewBox="0 -22528 ${glyph.width} 22528">${
+                  glyph.innerHTML}</svg>`;
+              glyphSVGs.set(glyph.hex, svg);
+              for (let element of document.getElementsByClassName(
+                      "awaiting-glyph u" + glyph.hex.toUpperCase())) {
+                element.classList.remove("awaiting-glyph");
+                element.classList.add("glyph");
+                element.innerHTML = svg + element.innerHTML;
+              }
             }
+          });
         }
-    }));
+      });
+    }
   }
 }
 
@@ -199,7 +211,6 @@ async function search(/**@type {string}*/ query) {
           while (tailWord && pivot + tailWord.index <= start) {
             if (tailWord.isWordLike && pivot + tailWord.index != start) {
               ++interveningWords;
-              console.log("intervening #", interveningWords, "=", tailWord.segment);
             }
             tailWord = tailWordIt.next().value;
           }

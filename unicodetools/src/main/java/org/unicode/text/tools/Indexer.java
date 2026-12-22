@@ -928,7 +928,7 @@ public class Indexer {
                                 }
                             }
                             currentSubEntry.characters =
-                                    subrange.stream().map(VersionedIndexer::getGlyph).collect(Collectors.joining());
+                                    subrange.stream().map(this::getGlyph).collect(Collectors.joining());
                             currentSubEntry.rsEntry = true;
                             maxRSEntryCharacters = Math.max(maxRSEntryCharacters, subrange.size());
                         }
@@ -1057,11 +1057,15 @@ public class Indexer {
             }
         }
 
-        private static String getGlyph(String cp) {
+        private String getGlyph(String cp) {
             // The representative glyphs API wants lowercase code points, but using uppercase here
             // means we repeat the code points displayed in the preceding column, so that things
             // compress better; this saves about 55 kiB.
+            // The dotted circle prevents the mark from combining with the dash in a range, as that
+            // keep it visible even once it is made transparent when the glyph SVG comes in.
             return "<span class='awaiting-glyph u" + Utility.hex(cp) + "'><span class=literal>" +
+            (General_Category_Values.forName(GENERAL_CATEGORY.getValue(cp)).getShortName()
+                                        .startsWith("M") ? "◌" : "") +
             toHTML.transform(cp) + "</span></span>";
         }
     }
