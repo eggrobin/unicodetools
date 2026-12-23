@@ -56,6 +56,9 @@ td.characters {
   height: 1em;
   overflow: visible;
 }
+.characters.rs-entry .glyph svg {
+  width: 1em;
+}
 .characters .glyph .literal {
   color: transparent;
   position: absolute;
