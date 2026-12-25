@@ -27,6 +27,8 @@ let characterNameRanges = new Map();
 
 /**@type {Map<string, string>} */
 let glyphSVGs = new Map();
+/**@type {Set<string>} */
+let glyphRequestsInFlight = new Set();
 
 let maxResults = 100;
 
@@ -86,6 +88,7 @@ async function updateResults(event) {
   /** @type {Set<string>} */
   let glyphsToFetch = new Set();
   let awaiting = [...document.getElementsByClassName("awaiting-glyph")];
+  let stillAwaiting = [];
   for (let element of awaiting) {
     for (let c of element.classList) {
       if (c.startsWith("u")) {
@@ -95,39 +98,84 @@ async function updateResults(event) {
           element.classList.add("glyph");
           element.innerHTML = glyphSVGs.get(hex) + element.innerHTML
         } else {
-          glyphsToFetch.add(hex);
+          stillAwaiting.push(element);
         }
-        break;
       }
     }
   }
-  if (glyphsToFetch.size > 0) {
-    let params = [...glyphsToFetch].map(x => `hex=${x}`)
-    let batchSize = 64;
-    for (let i = 0; i < params.length; i += batchSize) {
-      fetch(
-          `https://worker-representative-glyphs.unicode.workers.dev/?${
-            params.slice(i,
-                         i + batchSize < params.length ? i + batchSize
-                                                         : undefined)
-                  .join("&")}`)
-      .then(response => {
-        if (response.ok) {
-          response.json().then(json => {
-            for (let glyph of json.glyphs) {
-              let svg = `<svg viewBox="0 -22528 ${glyph.width} 22528">${
-                  glyph.innerHTML}</svg>`;
-              glyphSVGs.set(glyph.hex, svg);
-              for (let element of document.getElementsByClassName(
-                      "awaiting-glyph u" + glyph.hex.toUpperCase())) {
-                element.classList.remove("awaiting-glyph");
-                element.classList.add("glyph");
-                element.innerHTML = svg + element.innerHTML;
+  caches.open("representative-glyphs")
+  .then(cache => {
+    let matches = [];
+    for (let element of stillAwaiting) {
+      for (let c of element.classList) {
+        if (c.startsWith("u")) {
+          let hex = c.substring(1).toLowerCase();
+          if (glyphSVGs.has(hex)) {
+            element.classList.remove("awaiting-glyph");
+            element.classList.add("glyph");
+            element.innerHTML = glyphSVGs.get(hex) + element.innerHTML
+          } else {
+            matches.push(cache.match(
+                `https://worker-representative-glyphs.unicode.workers.dev/?hex=${hex}`)
+            .then(r => {
+              if (r) { 
+                r.json().then(setGlyphsFromResponseJson);
+              } else if (!glyphRequestsInFlight.has(hex)) {
+                glyphRequestsInFlight.add(hex);
+                glyphsToFetch.add(hex);
               }
+            }));
+          }
+          break;
+        }
+      }
+    }
+    Promise.all(matches).then(_ => {
+      if (glyphsToFetch.size > 0) {
+        let params = [...glyphsToFetch]
+        let batchSize = 64;
+        for (let i = 0; i < params.length; i += batchSize) {
+          let batch = params.slice(
+              i,
+              i + batchSize < params.length ? i + batchSize
+                                            : undefined);
+          fetch(
+              `https://worker-representative-glyphs.unicode.workers.dev/?${
+              batch.map(x => `hex=${x}`).join("&")}`)
+          .then(response => {
+            for (let hex of batch) {
+              glyphRequestsInFlight.delete(hex);
+            }
+            if (response.ok) {
+              response.json().then(json => {
+                setGlyphsFromResponseJson(json);
+                for (let glyph of json.glyphs) {
+                  glyphJson = structuredClone(json);
+                  glyphJson.glyphs = [glyph]
+                  cache.put(
+                      `https://worker-representative-glyphs.unicode.workers.dev/?hex=${glyph.hex}`,
+                      Response.json(glyphJson))
+                }
+              });
             }
           });
         }
-      });
+      }
+    });
+  });
+}
+
+function setGlyphsFromResponseJson(
+  /**@type {{glyphs: [{hex: string; width: number; innerHTML: string}]}}*/ json) {
+  for (let glyph of json.glyphs) {
+    let svg = `<svg viewBox="0 -22528 ${glyph.width} 22528">${
+        glyph.innerHTML}</svg>`;
+    glyphSVGs.set(glyph.hex, svg);
+    for (let element of document.getElementsByClassName(
+            "awaiting-glyph u" + glyph.hex.toUpperCase())) {
+      element.classList.remove("awaiting-glyph");
+      element.classList.add("glyph");
+      element.innerHTML = svg + element.innerHTML;
     }
   }
 }
@@ -136,7 +184,7 @@ async function search(/**@type {string}*/ query) {
   let wordBreak = new Intl.Segmenter("en", { granularity: "word" });
   // Override word breaking of ., -, and ' so radical/stroke indices are atomic.
   // This is different from what is done in the index, because we don’t expect a
-  // lot of punctuation in the query, but we need to treat partially-type
+  // lot of punctuation in the query, but we need to treat partially-typed
   // radical-stroke indices as atomic: when indexing, "153." has the word 153,
   // but in a query, it has the word "153." which may be a prefix for "153.9".
   let queryWords = Array.from(
